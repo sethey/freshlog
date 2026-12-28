@@ -177,88 +177,231 @@
 
     <!-- ==================== TAB 2: SCAN ==================== -->
     <section id="tab-scan" class="hidden space-y-4">
-      <div class="bg-white rounded-3xl border border-slate-200/70 p-5 shadow-sm">
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-            <i data-lucide="camera" class="w-6 h-6"></i>
-          </div>
-          <div>
-            <h2 class="text-base font-bold text-slate-900">AI Fridge & Receipt Scanner</h2>
-            <p class="text-xs text-slate-500">Snap a photo of your open fridge, pantry, or grocery haul</p>
-          </div>
-        </div>
 
-        <!-- Hidden File Inputs -->
-        <input id="photo-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)" />
-        <input id="photo-gallery-input" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
+      <!-- Mode Switcher: Scan Individual vs Scan Full Fridge (AI) -->
+      <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
+        <button onclick="switchScanMode('individual')" id="scan-mode-individual-btn" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm">
+          <i data-lucide="scan-barcode" class="w-4 h-4 text-emerald-600"></i>
+          <span>Scan Individual</span>
+        </button>
+        <button onclick="switchScanMode('fridge')" id="scan-mode-fridge-btn" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="camera" class="w-4 h-4 text-emerald-600"></i>
+          <span>Scan Full Fridge (AI)</span>
+        </button>
+      </div>
 
-        <div class="grid grid-cols-2 gap-2.5 mt-4">
-          <button onclick="document.getElementById('photo-camera-input').click()" class="py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm shadow-emerald-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
-            <i data-lucide="aperture" class="w-4 h-4"></i>
-            <span>Take Photo</span>
-          </button>
-          <button onclick="document.getElementById('photo-gallery-input').click()" class="py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 font-semibold text-sm active:scale-[0.98] transition flex items-center justify-center gap-2">
-            <i data-lucide="image" class="w-4 h-4"></i>
-            <span>Upload Image</span>
-          </button>
-        </div>
+      <!-- ===== MODE A: SCAN INDIVIDUAL ===== -->
+      <div id="scan-panel-individual" class="space-y-4">
 
-        <!-- AI Scanning Status -->
-        <div id="ai-scan-loading" class="hidden mt-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200/70 flex items-center gap-3">
-          <div class="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
-          <div>
-            <p class="text-sm font-semibold text-emerald-900">Analyzing your groceries with Gemini AI...</p>
-            <p class="text-xs text-emerald-700">Identifying items, storage zones & shelf life</p>
-          </div>
-        </div>
-
-        <!-- Missing API Key Inline Prompt -->
-        <div id="ai-scan-key-prompt" class="hidden mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <i data-lucide="key-round" class="w-5 h-5 text-amber-600 shrink-0"></i>
-            <div class="min-w-0">
-              <p class="text-xs font-bold text-amber-900">Gemini API Key Required</p>
-              <p class="text-[11px] text-amber-700">Add your free Google AI Studio key in Settings to scan photos.</p>
+        <!-- Confirmed Success Banner (Shown immediately after confirming an item) -->
+        <div id="individual-confirmed-banner" class="hidden rounded-3xl bg-emerald-600 text-white p-4 shadow-md shadow-emerald-600/20 animate-slide-up space-y-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+              <i data-lucide="check-circle-2" class="w-5 h-5 text-white"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold leading-snug" id="confirmed-banner-title">✓ Confirmed! Added to Inventory</p>
+              <p class="text-xs text-emerald-100 mt-0.5" id="confirmed-banner-sub">Saved to your live inventory list.</p>
             </div>
           </div>
-          <button onclick="openSettingsModal()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold active:scale-95 transition">
-            Open Settings
+          <button onclick="scanNextItem()" class="w-full py-2.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 font-bold text-xs shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+            <i data-lucide="scan-line" class="w-4 h-4"></i>
+            <span>Scan Next Item</span>
           </button>
+        </div>
+
+        <!-- Highlighted Confirmation Card (Shown as soon as an item/barcode is detected) -->
+        <div id="individual-confirm-card" class="hidden bg-white rounded-3xl border-2 border-emerald-500 p-5 shadow-lg shadow-emerald-600/10 animate-slide-up space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i data-lucide="check" class="w-4 h-4"></i>
+              </span>
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Item Scanned — Confirm Details</h3>
+                <p id="confirm-source-label" class="text-[11px] font-medium text-emerald-700">Detected via Barcode</p>
+              </div>
+            </div>
+            <span id="confirm-barcode-pill" class="hidden px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-mono text-[10px] font-semibold"></span>
+          </div>
+
+          <form onsubmit="confirmIndividualItem(event)" class="space-y-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">Product Name</label>
+              <input id="confirm-name" type="text" required placeholder="Enter item name..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Storage Zone</label>
+                <select id="confirm-zone" onchange="updateConfirmSmartExpiry()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none">
+                  <option value="Fridge">🧊 Fridge</option>
+                  <option value="Freezer">❄️ Freezer</option>
+                  <option value="Pantry">🥫 Pantry</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Category</label>
+                <select id="confirm-category" onchange="updateConfirmSmartExpiry()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none">
+                  <option value="Produce">🥬 Produce</option>
+                  <option value="Dairy & Eggs">🥛 Dairy & Eggs</option>
+                  <option value="Meat & Poultry">🍗 Meat & Poultry</option>
+                  <option value="Pantry">🥫 Pantry</option>
+                  <option value="Beverages">🥤 Beverages</option>
+                  <option value="Frozen">🧊 Frozen</option>
+                  <option value="Leftovers">🍱 Leftovers</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Est. Expiration</label>
+                <input id="confirm-expiry" type="date" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Quantity</label>
+                <select id="confirm-quantity" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none">
+                  <option value="100">100% (Full)</option>
+                  <option value="75">75%</option>
+                  <option value="50">50%</option>
+                  <option value="25">25% (Low)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pt-1 flex gap-2">
+              <button type="button" onclick="cancelIndividualConfirm()" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs active:scale-95 transition">
+                Cancel / Rescan
+              </button>
+              <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm shadow-emerald-600/25 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span>✓ Confirm &amp; Add to Inventory</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 3 Capture Methods Card -->
+        <div class="bg-white rounded-3xl border border-slate-200/70 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <i data-lucide="scan-barcode" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Scan Individual Item</h2>
+                <p class="text-xs text-slate-500">Live barcode, native photo, or manual UPC</p>
+              </div>
+            </div>
+            <button id="toggle-barcode-btn" onclick="toggleBarcodeScanner()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold active:scale-95 transition shrink-0">
+              Start Camera
+            </button>
+          </div>
+
+          <!-- Live Camera Status & Reader -->
+          <div id="barcode-reader-wrapper" class="hidden space-y-2">
+            <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-xs font-semibold">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span>Camera active — align barcode in box</span>
+            </div>
+            <div class="overflow-hidden rounded-2xl bg-slate-950 p-2">
+              <div id="barcode-reader" class="w-full"></div>
+            </div>
+          </div>
+
+          <!-- Hidden container for html5-qrcode scanFile() -->
+          <div id="barcode-file-reader" class="hidden"></div>
+
+          <!-- Native iPhone Photo Button (Item or Barcode) -->
+          <div>
+            <input id="individual-photo-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleIndividualPhoto(event)" />
+            <button onclick="document.getElementById('individual-photo-input').click()" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm shadow-emerald-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
+              <i data-lucide="camera" class="w-4 h-4"></i>
+              <span>Snap Photo of Item / Barcode</span>
+            </button>
+            <p class="text-[11px] text-slate-400 text-center mt-1.5">Best for iPhone Safari — reads barcodes or identifies produce with AI</p>
+          </div>
+
+          <!-- Individual Scan Loading Spinner -->
+          <div id="individual-scan-loading" class="hidden p-3.5 rounded-2xl bg-sky-50 border border-sky-200/70 flex items-center gap-3">
+            <div class="w-5 h-5 border-2 border-sky-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+            <p id="individual-loading-text" class="text-xs font-semibold text-sky-900">Looking up item...</p>
+          </div>
+
+          <!-- Manual Barcode Lookup -->
+          <div class="pt-3 border-t border-slate-100">
+            <label class="text-xs font-semibold text-slate-500 block mb-1.5">Manual Barcode Lookup (e.g., 737628064502)</label>
+            <div class="flex gap-2">
+              <input id="manual-barcode-input" type="text" inputmode="numeric" placeholder="Enter UPC / EAN barcode..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500" />
+              <button onclick="lookupManualBarcode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold active:scale-95 transition">
+                Look Up
+              </button>
+            </div>
+            <p id="barcode-status" class="text-xs text-slate-500 mt-2 hidden"></p>
+          </div>
+        </div>
+
+        <!-- Confirmed Items (This Session) Log -->
+        <div id="session-confirmed-section" class="hidden space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Confirmed Items (This Session)</h3>
+            <span id="session-confirmed-count" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">0</span>
+          </div>
+          <div id="session-confirmed-list" class="space-y-2"></div>
         </div>
       </div>
 
-      <!-- Barcode Scanner Card -->
-      <div class="bg-white rounded-3xl border border-slate-200/70 p-5 shadow-sm">
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center">
-              <i data-lucide="scan-barcode" class="w-6 h-6"></i>
+      <!-- ===== MODE B: SCAN FULL FRIDGE (AI) ===== -->
+      <div id="scan-panel-fridge" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl border border-slate-200/70 p-5 shadow-sm">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <i data-lucide="camera" class="w-6 h-6"></i>
             </div>
             <div>
-              <h2 class="text-base font-bold text-slate-900">Barcode Scanner</h2>
-              <p class="text-xs text-slate-500">Auto-fill packaged foods via Open Food Facts</p>
+              <h2 class="text-base font-bold text-slate-900">AI Fridge &amp; Receipt Scanner</h2>
+              <p class="text-xs text-slate-500">Snap a photo of your open fridge, pantry, or grocery haul</p>
             </div>
           </div>
-          <button id="toggle-barcode-btn" onclick="toggleBarcodeScanner()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold active:scale-95 transition">
-            Start Camera
-          </button>
-        </div>
 
-        <!-- Live Barcode Reader Container -->
-        <div id="barcode-reader-wrapper" class="hidden mt-3 overflow-hidden rounded-2xl bg-slate-950 p-2">
-          <div id="barcode-reader" class="w-full"></div>
-        </div>
+          <!-- Hidden File Inputs -->
+          <input id="photo-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)" />
+          <input id="photo-gallery-input" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
 
-        <!-- Manual Barcode Lookup Fallback -->
-        <div class="mt-4 pt-4 border-t border-slate-100">
-          <label class="text-xs font-semibold text-slate-500 block mb-1.5">Or type a barcode manually (e.g., 737628064502)</label>
-          <div class="flex gap-2">
-            <input id="manual-barcode-input" type="text" inputmode="numeric" placeholder="Enter UPC / EAN barcode..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500" />
-            <button onclick="lookupManualBarcode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold active:scale-95 transition">
-              Lookup
+          <div class="grid grid-cols-2 gap-2.5 mt-4">
+            <button onclick="document.getElementById('photo-camera-input').click()" class="py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm shadow-emerald-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
+              <i data-lucide="aperture" class="w-4 h-4"></i>
+              <span>Take Photo</span>
+            </button>
+            <button onclick="document.getElementById('photo-gallery-input').click()" class="py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 font-semibold text-sm active:scale-[0.98] transition flex items-center justify-center gap-2">
+              <i data-lucide="image" class="w-4 h-4"></i>
+              <span>Upload Image</span>
             </button>
           </div>
-          <p id="barcode-status" class="text-xs text-slate-500 mt-2 hidden"></p>
+
+          <!-- AI Scanning Status -->
+          <div id="ai-scan-loading" class="hidden mt-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200/70 flex items-center gap-3">
+            <div class="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+            <div>
+              <p class="text-sm font-semibold text-emerald-900">Analyzing your groceries with Gemini AI...</p>
+              <p class="text-xs text-emerald-700">Identifying items, storage zones &amp; shelf life</p>
+            </div>
+          </div>
+
+          <!-- Missing API Key Inline Prompt -->
+          <div id="ai-scan-key-prompt" class="hidden mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="key-round" class="w-5 h-5 text-amber-600 shrink-0"></i>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-amber-900">Gemini API Key Required</p>
+                <p class="text-[11px] text-amber-700">Add your free Google AI Studio key in Settings to scan photos.</p>
+              </div>
+            </div>
+            <button onclick="openSettingsModal()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold active:scale-95 transition">
+              Open Settings
+            </button>
+          </div>
         </div>
       </div>
 
@@ -541,9 +684,9 @@
               onchange="saveModelSetting()"
               class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
             >
-              <option value="gemini-helium">gemini-helium (Default)</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Default)</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+              <option value="gemini-1.5-flash">gemini-1.5-flash</option>
             </select>
           </div>
 
@@ -593,7 +736,7 @@
     const STORAGE_KEY_API = 'freshlog_gemini_api_key';
     const STORAGE_KEY_MODEL = 'freshlog_gemini_model';
     const GEMINI_API_KEY = ""; // Runtime-provided in Canvas; users enter their own key in Settings when self-hosting
-    const DEFAULT_GEMINI_MODEL = "gemini-helium";
+    const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
     const CATEGORY_META = {
       'Produce': { emoji: '🥬', defaultDays: 6, openedDays: 4 },
@@ -611,9 +754,12 @@
 
     // UI Filter State
     let activeTab = 'inventory';
+    let scanMode = 'individual'; // 'individual' | 'fridge'
     let zoneFilter = 'All';
     let quickFilter = null; // 'expiring' | 'low' | null
     let pendingAIScanItems = [];
+    let pendingIndividualItem = null;
+    let sessionConfirmedItems = [];
     let html5QrCode = null;
     let isBarcodeScanning = false;
 
@@ -635,136 +781,62 @@
     }
 
     function getDaysUntilExpiry(expiryDateStr) {
+      if (!expiryDateStr) return 999;
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const [y, m, d] = expiryDateStr.split('-').map(Number);
-      const target = new Date(y, m - 1, d);
-      return Math.round((target - today) / (1000 * 60 * 60 * 24));
+      const exp = new Date(y, m - 1, d);
+      exp.setHours(0, 0, 0, 0);
+      return Math.round((exp - today) / (1000 * 60 * 60 * 24));
     }
 
-    function isSnoozed(item) {
-      if (!item.snoozedUntil) return false;
-      return getDaysUntilExpiry(item.snoozedUntil) > 0;
+    function getExpiryBadge(days) {
+      if (days < 0) {
+        return { text: `Expired ${Math.abs(days)}d ago`, classes: 'bg-rose-100 text-rose-700 border-rose-200' };
+      }
+      if (days === 0) {
+        return { text: 'Expires today', classes: 'bg-rose-100 text-rose-700 border-rose-200' };
+      }
+      if (days === 1) {
+        return { text: 'Expires tomorrow', classes: 'bg-amber-100 text-amber-800 border-amber-200' };
+      }
+      if (days <= 3) {
+        return { text: `In ${days} days`, classes: 'bg-amber-100 text-amber-800 border-amber-200' };
+      }
+      if (days <= 7) {
+        return { text: `In ${days} days`, classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      }
+      return { text: `In ${days} days`, classes: 'bg-slate-100 text-slate-600 border-slate-200' };
     }
 
     // =========================================================================
-    // STARTER DATA & PERSISTENCE
+    // STATE & LOCAL STORAGE
     // =========================================================================
     function getStarterInventory() {
       return [
-        {
-          id: 'item-1',
-          name: 'Baby Spinach',
-          category: 'Produce',
-          emoji: '🥬',
-          zone: 'Fridge',
-          quantity: 50,
-          expiryDate: addDaysFromToday(1),
-          opened: true,
-          openedShelfLifeDays: 4,
-          isStaple: true,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-2',
-          name: 'Pasture-Raised Eggs',
-          category: 'Dairy & Eggs',
-          emoji: '🥚',
-          zone: 'Fridge',
-          quantity: 25,
-          expiryDate: addDaysFromToday(10),
-          opened: true,
-          openedShelfLifeDays: 14,
-          isStaple: true,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-3',
-          name: 'Oat Milk',
-          category: 'Beverages',
-          emoji: '🥛',
-          zone: 'Fridge',
-          quantity: 25,
-          expiryDate: addDaysFromToday(3),
-          opened: true,
-          openedShelfLifeDays: 7,
-          isStaple: true,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-4',
-          name: 'Chicken Breast',
-          category: 'Meat & Poultry',
-          emoji: '🍗',
-          zone: 'Fridge',
-          quantity: 100,
-          expiryDate: addDaysFromToday(2),
-          opened: false,
-          openedShelfLifeDays: 2,
-          isStaple: false,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-5',
-          name: 'Marinara Sauce',
-          category: 'Pantry',
-          emoji: '🥫',
-          zone: 'Pantry',
-          quantity: 100,
-          expiryDate: addDaysFromToday(120),
-          opened: false,
-          openedShelfLifeDays: 6,
-          isStaple: true,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-6',
-          name: 'Avocados',
-          category: 'Produce',
-          emoji: '🥑',
-          zone: 'Fridge',
-          quantity: 75,
-          expiryDate: addDaysFromToday(2),
-          opened: false,
-          openedShelfLifeDays: 2,
-          isStaple: true,
-          snoozedUntil: null
-        },
-        {
-          id: 'item-7',
-          name: 'Dark Chocolate Protein Shakes',
-          category: 'Beverages',
-          emoji: '🍫',
-          zone: 'Pantry',
-          quantity: 75,
-          expiryDate: addDaysFromToday(60),
-          opened: false,
-          openedShelfLifeDays: 3,
-          isStaple: true,
-          snoozedUntil: null
-        }
+        { id: 'starter-1', name: 'Baby Spinach', category: 'Produce', emoji: '🥬', zone: 'Fridge', quantity: 50, expiryDate: addDaysFromToday(1), opened: true, openedShelfLifeDays: 4, isStaple: true, snoozedUntil: null },
+        { id: 'starter-2', name: 'Organic Whole Milk', category: 'Dairy & Eggs', emoji: '🥛', zone: 'Fridge', quantity: 25, expiryDate: addDaysFromToday(3), opened: true, openedShelfLifeDays: 6, isStaple: true, snoozedUntil: null },
+        { id: 'starter-3', name: 'Pasture-Raised Eggs', category: 'Dairy & Eggs', emoji: '🥚', zone: 'Fridge', quantity: 25, expiryDate: addDaysFromToday(10), opened: false, openedShelfLifeDays: 14, isStaple: true, snoozedUntil: null },
+        { id: 'starter-4', name: 'Chicken Breast', category: 'Meat & Poultry', emoji: '🍗', zone: 'Fridge', quantity: 100, expiryDate: addDaysFromToday(2), opened: false, openedShelfLifeDays: 2, isStaple: false, snoozedUntil: null },
+        { id: 'starter-5', name: 'Avocados', category: 'Produce', emoji: '🥑', zone: 'Fridge', quantity: 75, expiryDate: addDaysFromToday(2), opened: false, openedShelfLifeDays: 2, isStaple: true, snoozedUntil: null },
+        { id: 'starter-6', name: 'Marinara Sauce', category: 'Pantry', emoji: '🥫', zone: 'Pantry', quantity: 100, expiryDate: addDaysFromToday(120), opened: false, openedShelfLifeDays: 7, isStaple: true, snoozedUntil: null },
+        { id: 'starter-7', name: 'Frozen Blueberries', category: 'Frozen', emoji: '🫐', zone: 'Freezer', quantity: 75, expiryDate: addDaysFromToday(60), opened: true, openedShelfLifeDays: 30, isStaple: false, snoozedUntil: null },
       ];
     }
 
     function loadState() {
       try {
-        const savedInv = localStorage.getItem(STORAGE_KEY_INV);
-        const savedShop = localStorage.getItem(STORAGE_KEY_SHOP);
-        const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
-
-        if (savedInv !== null) {
-          inventory = JSON.parse(savedInv);
-        } else {
-          inventory = getStarterInventory();
-          saveState();
-        }
-
-        shoppingList = savedShop ? JSON.parse(savedShop) : [];
-        settings = savedSettings ? JSON.parse(savedSettings) : { notificationsEnabled: false };
+        const rawInv = localStorage.getItem(STORAGE_KEY_INV);
+        inventory = rawInv ? JSON.parse(rawInv) : getStarterInventory();
+        const rawShop = localStorage.getItem(STORAGE_KEY_SHOP);
+        shoppingList = rawShop ? JSON.parse(rawShop) : [];
+        const rawSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+        if (rawSettings) settings = { ...settings, ...JSON.parse(rawSettings) };
       } catch (e) {
         inventory = getStarterInventory();
         shoppingList = [];
       }
+      renderAll();
     }
 
     function saveState() {
@@ -772,13 +844,11 @@
         localStorage.setItem(STORAGE_KEY_INV, JSON.stringify(inventory));
         localStorage.setItem(STORAGE_KEY_SHOP, JSON.stringify(shoppingList));
         localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
-      } catch (e) {
-        console.warn('Could not save to localStorage', e);
-      }
+      } catch (e) {}
     }
 
     // =========================================================================
-    // NAVIGATION & UI RENDERING
+    // NAVIGATION & RENDER ORCHESTRATION
     // =========================================================================
     function switchTab(tab) {
       if (activeTab === 'scan' && tab !== 'scan' && isBarcodeScanning) {
@@ -791,62 +861,69 @@
       });
 
       document.querySelectorAll('.nav-btn').forEach(btn => {
-        const isSelected = btn.dataset.tab === tab;
-        btn.classList.toggle('text-emerald-600', isSelected);
-        btn.classList.toggle('text-slate-400', !isSelected);
+        const isCurrent = btn.dataset.tab === tab;
+        btn.classList.toggle('text-emerald-600', isCurrent);
+        btn.classList.toggle('text-slate-400', !isCurrent);
       });
 
+      if (tab === 'scan') {
+        switchScanMode(scanMode);
+        renderSessionConfirmedList();
+      }
       renderAll();
     }
 
     function renderAll() {
-      renderStatsAndBadges();
+      renderStats();
+      updateFilterPills();
       renderInventory();
       renderShoppingList();
       renderAlerts();
+      updateNavBadges();
       lucide.createIcons();
     }
 
-    function renderStatsAndBadges() {
-      const expiringItems = inventory.filter(i => getDaysUntilExpiry(i.expiryDate) <= 3);
-      const lowStockItems = inventory.filter(i => i.quantity <= 25);
+    function renderStats() {
+      const expiring = inventory.filter(i => getDaysUntilExpiry(i.expiryDate) <= 3);
+      const low = inventory.filter(i => i.quantity <= 25);
 
-      document.getElementById('stat-expiring-count').textContent = expiringItems.length;
-      document.getElementById('stat-low-count').textContent = lowStockItems.length;
+      document.getElementById('stat-expiring-count').textContent = expiring.length;
+      document.getElementById('stat-low-count').textContent = low.length;
       document.getElementById('stat-total-count').textContent = inventory.length;
 
-      // Active highlight on stat buttons
-      document.getElementById('stat-expiring-btn').classList.toggle('ring-2', quickFilter === 'expiring');
-      document.getElementById('stat-expiring-btn').classList.toggle('ring-amber-400', quickFilter === 'expiring');
-      document.getElementById('stat-low-btn').classList.toggle('ring-2', quickFilter === 'low');
-      document.getElementById('stat-low-btn').classList.toggle('ring-rose-400', quickFilter === 'low');
-
-      // Cook What's Expiring Banner
-      const cookBanner = document.getElementById('cook-expiring-banner');
-      if (expiringItems.length > 0) {
-        cookBanner.classList.remove('hidden');
-        const names = expiringItems.slice(0, 3).map(i => i.name).join(', ');
-        document.getElementById('cook-banner-title').textContent = `${expiringItems.length} item${expiringItems.length > 1 ? 's' : ''} expiring soon`;
-        document.getElementById('cook-banner-sub').textContent = `Use ${names}${expiringItems.length > 3 ? '...' : ''}`;
+      const banner = document.getElementById('cook-expiring-banner');
+      if (expiring.length > 0) {
+        banner.classList.remove('hidden');
+        document.getElementById('cook-banner-title').textContent =
+          `${expiring.length} item${expiring.length > 1 ? 's' : ''} expiring soon`;
+        document.getElementById('cook-banner-sub').textContent =
+          expiring.slice(0, 3).map(i => i.name).join(', ');
       } else {
-        cookBanner.classList.add('hidden');
+        banner.classList.add('hidden');
       }
+    }
 
-      // Nav Badges
+    function updateNavBadges() {
       const uncheckedShop = shoppingList.filter(i => !i.checked).length;
       const shopBadge = document.getElementById('nav-shopping-badge');
       shopBadge.textContent = uncheckedShop;
       shopBadge.classList.toggle('hidden', uncheckedShop === 0);
 
-      const alertCount = inventory.filter(i => !isSnoozed(i) && (getDaysUntilExpiry(i.expiryDate) <= 3 || i.quantity <= 25)).length;
+      const alertCount = inventory.filter(i => {
+        const snoozed = i.snoozedUntil && getDaysUntilExpiry(i.snoozedUntil) > 0;
+        return !snoozed && (getDaysUntilExpiry(i.expiryDate) <= 3 || i.quantity <= 25);
+      }).length;
       const alertBadge = document.getElementById('nav-alerts-badge');
       alertBadge.textContent = alertCount;
       alertBadge.classList.toggle('hidden', alertCount === 0);
     }
 
+    // =========================================================================
+    // INVENTORY FILTERS & RENDERING
+    // =========================================================================
     function setZoneFilter(zone) {
       zoneFilter = zone;
-      renderInventory();
+      renderAll();
     }
 
     function toggleQuickFilter(filter) {
@@ -857,22 +934,19 @@
     function resetFilters() {
       zoneFilter = 'All';
       quickFilter = null;
-      document.getElementById('search-input').value = '';
+      const searchEl = document.getElementById('search-input');
+      if (searchEl) searchEl.value = '';
       renderAll();
     }
 
-    function renderInventory() {
-      // Update Zone Pills
-      document.querySelectorAll('.zone-pill').forEach(pill => {
-        const isSelected = pill.dataset.zone === zoneFilter;
-        pill.className = `zone-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0 ${
-          isSelected
-            ? 'bg-slate-900 text-white shadow-sm'
-            : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'
+    function updateFilterPills() {
+      document.querySelectorAll('.zone-pill').forEach(btn => {
+        const active = btn.dataset.zone === zoneFilter;
+        btn.className = `zone-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0 ${
+          active ? 'bg-slate-900 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'
         }`;
       });
 
-      // Update Quick Filter Pills
       const expPill = document.getElementById('pill-expiring');
       expPill.className = `px-3 py-1.5 rounded-full text-xs font-semibold border transition shrink-0 ${
         quickFilter === 'expiring'
@@ -886,397 +960,153 @@
           ? 'bg-rose-500 text-white border-rose-500'
           : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
       }`;
+    }
 
-      const query = document.getElementById('search-input').value.trim().toLowerCase();
+    function renderInventory() {
+      const container = document.getElementById('inventory-list');
+      const query = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
 
       let filtered = inventory.filter(item => {
         if (zoneFilter !== 'All' && item.zone !== zoneFilter) return false;
         if (quickFilter === 'expiring' && getDaysUntilExpiry(item.expiryDate) > 3) return false;
         if (quickFilter === 'low' && item.quantity > 25) return false;
-        if (query && !item.name.toLowerCase().includes(query) && !item.category.toLowerCase().includes(query)) return false;
+        if (query && !item.name.toLowerCase().includes(query) && !item.category.toLowerCase().includes(query) && !item.zone.toLowerCase().includes(query)) {
+          return false;
+        }
         return true;
       });
 
-      // Sort by soonest expiration first
       filtered.sort((a, b) => getDaysUntilExpiry(a.expiryDate) - getDaysUntilExpiry(b.expiryDate));
 
-      const container = document.getElementById('inventory-list');
       if (filtered.length === 0) {
         container.innerHTML = `
-          <div class="bg-white rounded-3xl border border-slate-200/70 p-8 text-center">
-            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-              <i data-lucide="package-open" class="w-6 h-6"></i>
-            </div>
-            <p class="text-sm font-semibold text-slate-800">No items found</p>
-            <p class="text-xs text-slate-500 mt-1">Try adjusting your filters or scan new groceries.</p>
+          <div class="bg-white rounded-3xl border border-slate-200/70 p-8 text-center space-y-2">
+            <div class="text-3xl">🥗</div>
+            <p class="text-sm font-bold text-slate-800">No items match your view</p>
+            <p class="text-xs text-slate-500">Scan groceries or tap "+ Add" to start tracking your kitchen.</p>
           </div>
         `;
-        lucide.createIcons();
         return;
       }
 
       container.innerHTML = filtered.map(item => {
         const days = getDaysUntilExpiry(item.expiryDate);
-        let expiryBadge = '';
-        if (days < 0) {
-          expiryBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Expired ${Math.abs(days)}d ago</span>`;
-        } else if (days === 0) {
-          expiryBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Expires Today</span>`;
-        } else if (days <= 3) {
-          expiryBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">${days}d left</span>`;
-        } else {
-          expiryBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">${days}d left</span>`;
-        }
-
-        const barColor = item.quantity <= 25 ? 'bg-rose-500' : item.quantity <= 50 ? 'bg-amber-400' : 'bg-emerald-500';
+        const badge = getExpiryBadge(days);
+        const barColor = item.quantity <= 25 ? 'bg-rose-500' : item.quantity <= 50 ? 'bg-amber-500' : 'bg-emerald-500';
+        const zoneIcon = item.zone === 'Fridge' ? '🧊' : item.zone === 'Freezer' ? '❄️' : '🥫';
 
         return `
-          <div class="bg-white rounded-2xl border border-slate-200/70 p-4 shadow-xs hover:shadow-sm transition">
-            <div class="flex items-start justify-between gap-3">
+          <div class="bg-white rounded-3xl border border-slate-200/70 p-4 shadow-xs space-y-3">
+            <div class="flex items-start justify-between gap-2.5">
               <div class="flex items-center gap-3 min-w-0">
-                <div class="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center text-2xl shrink-0">
+                <div class="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/60 flex items-center justify-center text-2xl shrink-0">
                   ${item.emoji || '🛒'}
                 </div>
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</h3>
-                    ${item.opened ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/60">Opened</span>' : ''}
-                  </div>
-                  <div class="flex items-center gap-2 mt-1 flex-wrap">
-                    <span class="text-[11px] font-medium text-slate-500">${item.zone}</span>
-                    <span class="text-slate-300">•</span>
-                    ${expiryBadge}
+                  <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</h3>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-0.5 text-[11px] font-medium text-slate-500">
+                    <span>${zoneIcon} ${item.zone}</span>
+                    <span>•</span>
+                    <span>${escapeHtml(item.category)}</span>
+                    ${item.opened ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold">Opened</span>' : ''}
                   </div>
                 </div>
               </div>
-
-              <!-- Quick Consumed Button -->
-              <button onclick="markConsumed('${item.id}')" title="Mark Consumed" class="shrink-0 p-2 rounded-xl text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 active:scale-90 transition">
-                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-              </button>
+              <span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${badge.classes}">
+                ${badge.text}
+              </span>
             </div>
 
-            <!-- Remaining Level Bar & Quick Actions -->
-            <div class="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-              <div class="flex-1">
-                <div class="flex items-center justify-between text-[11px] mb-1">
-                  <span class="font-medium text-slate-500">Remaining</span>
-                  <span class="font-bold ${item.quantity <= 25 ? 'text-rose-600' : 'text-slate-700'}">${item.quantity}%</span>
-                </div>
-                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${item.quantity}%"></div>
-                </div>
+            <!-- Quantity Progress Bar -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[11px] font-semibold">
+                <span class="text-slate-500">Remaining</span>
+                <span class="${item.quantity <= 25 ? 'text-rose-600' : 'text-slate-700'}">${item.quantity}%</span>
               </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300 ${barColor}" style="width: ${item.quantity}%"></div>
+              </div>
+            </div>
 
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button onclick="stepQuantity('${item.id}', -25)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition">
-                  -25%
-                </button>
-                <button onclick="toggleOpened('${item.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold active:scale-95 transition border ${
-                  item.opened
-                    ? 'bg-sky-50 text-sky-700 border-sky-200'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }">
-                  ${item.opened ? 'Opened' : 'Open'}
-                </button>
-              </div>
+            <!-- Quick Actions -->
+            <div class="flex items-center gap-2 pt-0.5">
+              <button onclick="adjustQuantity('${escapeJs(item.id)}', -25)" class="flex-1 py-2 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700 active:scale-95 transition">
+                -25%
+              </button>
+              <button onclick="toggleOpened('${escapeJs(item.id)}')" class="flex-1 py-2 px-2.5 rounded-xl border text-xs font-semibold active:scale-95 transition ${
+                item.opened
+                  ? 'bg-sky-50 border-sky-200 text-sky-700'
+                  : 'bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700'
+              }">
+                ${item.opened ? 'Opened ✓' : 'Mark Opened'}
+              </button>
+              <button onclick="consumeItem('${escapeJs(item.id)}')" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-xs font-semibold text-emerald-700 active:scale-95 transition">
+                Consumed
+              </button>
             </div>
           </div>
         `;
       }).join('');
-
-      lucide.createIcons();
     }
 
-    // =========================================================================
-    // INVENTORY ACTIONS
-    // =========================================================================
-    function stepQuantity(id, delta) {
+    function adjustQuantity(id, delta) {
       const item = inventory.find(i => i.id === id);
       if (!item) return;
-
-      const nextQty = item.quantity + delta;
-      if (nextQty <= 0) {
-        markConsumed(id);
+      const next = Math.max(0, Math.min(100, item.quantity + delta));
+      if (next === 0) {
+        consumeItem(id);
         return;
       }
-      item.quantity = Math.min(100, nextQty);
+      item.quantity = next;
       saveState();
       renderAll();
-
-      if (item.quantity <= 25) {
-        showToast(`${item.name} is running low.`, 'Add to List', () => addToShoppingList(item.name, item.zone, item.emoji));
+      if (next <= 25) {
+        showToast(`${item.name} is running low (${next}%).`, 'Add to List', () => addToShoppingList(item.name, item.zone));
       }
     }
 
     function toggleOpened(id) {
       const item = inventory.find(i => i.id === id);
       if (!item) return;
-
       item.opened = !item.opened;
       if (item.opened) {
-        const postOpenDays = item.openedShelfLifeDays || (CATEGORY_META[item.category]?.openedDays ?? 5);
+        const openedDays = item.openedShelfLifeDays || CATEGORY_META[item.category]?.openedDays || 5;
         const currentDays = getDaysUntilExpiry(item.expiryDate);
-        if (currentDays > postOpenDays) {
-          item.expiryDate = addDaysFromToday(postOpenDays);
-          showToast(`Marked opened — expiry adjusted to ${postOpenDays} days.`);
-        } else {
-          showToast(`Marked ${item.name} as opened.`);
+        if (currentDays > openedDays) {
+          item.expiryDate = addDaysFromToday(openedDays);
+          showToast(`Opened ${item.name} — expiration adjusted to ${openedDays} days.`);
         }
       }
       saveState();
       renderAll();
     }
 
-    function markConsumed(id) {
+    function consumeItem(id) {
       const idx = inventory.findIndex(i => i.id === id);
       if (idx === -1) return;
       const [removed] = inventory.splice(idx, 1);
       saveState();
       renderAll();
-
       if (removed.isStaple) {
-        showToast(`Finished ${removed.name}!`, '+ Shopping List', () => {
-          addToShoppingList(removed.name, removed.zone, removed.emoji);
-        });
+        showToast(`Finished ${removed.name}.`, '+ Shopping List', () => addToShoppingList(removed.name, removed.zone));
       } else {
-        showToast(`Marked ${removed.name} as consumed.`);
-      }
-    }
-
-    function snoozeItem(id) {
-      const item = inventory.find(i => i.id === id);
-      if (!item) return;
-      item.snoozedUntil = addDaysFromToday(1);
-      saveState();
-      renderAll();
-      showToast(`Snoozed ${item.name} alert for 1 day.`);
-    }
-
-    // =========================================================================
-    // SHOPPING LIST
-    // =========================================================================
-    function addToShoppingList(name, zone = 'Fridge', emoji = '🛒') {
-      const exists = shoppingList.some(i => i.name.toLowerCase() === name.toLowerCase() && !i.checked);
-      if (exists) {
-        showToast(`${name} is already on your shopping list.`);
-        return;
-      }
-      shoppingList.unshift({
-        id: 'shop-' + Date.now() + Math.random().toString(36).slice(2, 6),
-        name,
-        zone,
-        emoji,
-        checked: false
-      });
-      saveState();
-      renderAll();
-      showToast(`Added ${name} to Shopping List.`);
-    }
-
-    function addShoppingItemForm(e) {
-      e.preventDefault();
-      const input = document.getElementById('shopping-input');
-      const zone = document.getElementById('shopping-zone-select').value;
-      const name = input.value.trim();
-      if (!name) return;
-      addToShoppingList(name, zone, '🛒');
-      input.value = '';
-    }
-
-    function toggleShoppingCheck(id) {
-      const item = shoppingList.find(i => i.id === id);
-      if (!item) return;
-      item.checked = !item.checked;
-      saveState();
-      renderAll();
-    }
-
-    function removeShoppingItem(id) {
-      shoppingList = shoppingList.filter(i => i.id !== id);
-      saveState();
-      renderAll();
-    }
-
-    function moveCheckedToInventory() {
-      const checked = shoppingList.filter(i => i.checked);
-      if (checked.length === 0) return;
-
-      checked.forEach(item => {
-        const defaultDays = item.zone === 'Freezer' ? 90 : item.zone === 'Pantry' ? 60 : 10;
-        inventory.unshift({
-          id: 'item-' + Date.now() + Math.random().toString(36).slice(2, 6),
-          name: item.name,
-          category: item.zone === 'Pantry' ? 'Pantry' : item.zone === 'Freezer' ? 'Frozen' : 'Produce',
-          emoji: item.emoji || '🛒',
-          zone: item.zone || 'Fridge',
-          quantity: 100,
-          expiryDate: addDaysFromToday(defaultDays),
-          opened: false,
-          openedShelfLifeDays: 6,
-          isStaple: true,
-          snoozedUntil: null
-        });
-      });
-
-      shoppingList = shoppingList.filter(i => !i.checked);
-      saveState();
-      renderAll();
-      showToast(`Restocked ${checked.length} item${checked.length > 1 ? 's' : ''} into Inventory!`);
-    }
-
-    function renderShoppingList() {
-      const container = document.getElementById('shopping-list-container');
-      const checkedCount = shoppingList.filter(i => i.checked).length;
-
-      const restockBar = document.getElementById('restock-bar');
-      restockBar.classList.toggle('hidden', checkedCount === 0);
-      document.getElementById('restock-count-label').textContent = `${checkedCount} item${checkedCount > 1 ? 's' : ''} checked`;
-
-      if (shoppingList.length === 0) {
-        container.innerHTML = `
-          <div class="bg-white rounded-3xl border border-slate-200/70 p-8 text-center">
-            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-              <i data-lucide="shopping-bag" class="w-6 h-6"></i>
-            </div>
-            <p class="text-sm font-semibold text-slate-800">Your shopping list is empty</p>
-            <p class="text-xs text-slate-500 mt-1">Low-stock or consumed staples can be added in one tap.</p>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = shoppingList.map(item => `
-        <div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 flex items-center justify-between gap-3 transition ${item.checked ? 'opacity-65' : ''}">
-          <button onclick="toggleShoppingCheck('${item.id}')" class="flex items-center gap-3 flex-1 text-left">
-            <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
-              item.checked ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300'
-            }">
-              ${item.checked ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
-            </div>
-            <div>
-              <p class="text-sm font-semibold ${item.checked ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(item.name)}</p>
-              <p class="text-[11px] text-slate-400">${item.zone}</p>
-            </div>
-          </button>
-          <button onclick="removeShoppingItem('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
-        </div>
-      `).join('');
-    }
-
-    // =========================================================================
-    // ALERTS & NOTIFICATIONS
-    // =========================================================================
-    function renderAlerts() {
-      // Update toggle UI
-      const toggleBtn = document.getElementById('notif-toggle-btn');
-      const toggleKnob = document.getElementById('notif-toggle-knob');
-      toggleBtn.classList.toggle('bg-emerald-600', settings.notificationsEnabled);
-      toggleBtn.classList.toggle('bg-slate-200', !settings.notificationsEnabled);
-      toggleKnob.classList.toggle('translate-x-5', settings.notificationsEnabled);
-      toggleKnob.classList.toggle('translate-x-0', !settings.notificationsEnabled);
-
-      const expiring = inventory.filter(i => !isSnoozed(i) && getDaysUntilExpiry(i.expiryDate) <= 3);
-      const lowStock = inventory.filter(i => !isSnoozed(i) && i.quantity <= 25);
-
-      const expContainer = document.getElementById('alerts-expiring-list');
-      if (expiring.length === 0) {
-        expContainer.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200/70 p-4 text-xs text-slate-500 text-center">All caught up! Nothing expiring within 3 days.</div>`;
-      } else {
-        expContainer.innerHTML = expiring.map(item => {
-          const days = getDaysUntilExpiry(item.expiryDate);
-          const label = days < 0 ? `Expired ${Math.abs(days)}d ago` : days === 0 ? 'Expires today' : `Expires in ${days}d`;
-          return `
-            <div class="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-xs space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                  <span class="text-xl">${item.emoji || '🛒'}</span>
-                  <div>
-                    <p class="text-sm font-bold text-slate-900">${escapeHtml(item.name)}</p>
-                    <p class="text-xs font-semibold ${days <= 0 ? 'text-rose-600' : 'text-amber-600'}">${label} • ${item.zone}</p>
-                  </div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <button onclick="markConsumed('${item.id}')" class="flex-1 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition">Mark Consumed</button>
-                <button onclick="snoozeItem('${item.id}')" class="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition">Snooze 1 Day</button>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      const lowContainer = document.getElementById('alerts-low-list');
-      if (lowStock.length === 0) {
-        lowContainer.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200/70 p-4 text-xs text-slate-500 text-center">No low-stock items right now.</div>`;
-      } else {
-        lowContainer.innerHTML = lowStock.map(item => `
-          <div class="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-xs flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="text-xl">${item.emoji || '🛒'}</span>
-              <div class="min-w-0">
-                <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</p>
-                <p class="text-xs font-semibold text-rose-600">${item.quantity}% left • ${item.zone}</p>
-              </div>
-            </div>
-            <button onclick="addToShoppingList('${escapeJs(item.name)}', '${item.zone}', '${item.emoji || '🛒'}')" class="shrink-0 px-3 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold transition">
-              + Shopping List
-            </button>
-          </div>
-        `).join('');
-      }
-    }
-
-    async function toggleNotifications() {
-      const statusEl = document.getElementById('notif-status-text');
-      if (settings.notificationsEnabled) {
-        settings.notificationsEnabled = false;
-        saveState();
-        renderAlerts();
-        showToast('Browser notifications paused.');
-        return;
-      }
-
-      if (!('Notification' in window)) {
-        statusEl.textContent = 'Notifications are not supported in this browser.';
-        showToast('Browser notifications unavailable here.');
-        return;
-      }
-
-      try {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-          settings.notificationsEnabled = true;
-          saveState();
-          renderAlerts();
-          statusEl.textContent = 'Active — we will alert you about expiring food.';
-          new Notification('FreshLog Alerts Enabled', {
-            body: 'You will be notified when items are expiring soon or low in stock.'
-          });
-        } else {
-          statusEl.textContent = 'Permission blocked by browser or preview frame.';
-          showToast('Notifications blocked by browser settings.');
-        }
-      } catch (err) {
-        statusEl.textContent = 'Blocked in embedded preview — works when opened directly.';
-        showToast('Notifications unavailable in embedded frame.');
+        showToast(`Removed ${removed.name} from inventory.`);
       }
     }
 
     // =========================================================================
     // MANUAL ADD MODAL
     // =========================================================================
-    function openManualAddModal(prefill = null) {
-      document.getElementById('add-name').value = prefill?.name || '';
-      document.getElementById('add-category').value = prefill?.category || 'Produce';
-      document.getElementById('add-zone').value = prefill?.zone || 'Fridge';
+    function openManualAddModal() {
+      document.getElementById('add-name').value = '';
+      document.getElementById('add-category').value = 'Produce';
+      document.getElementById('add-zone').value = 'Fridge';
       document.getElementById('add-quantity').value = '100';
       document.getElementById('add-staple').checked = true;
       updateSmartExpiryDefault();
       document.getElementById('manual-add-modal').classList.remove('hidden');
       lucide.createIcons();
+      setTimeout(() => document.getElementById('add-name').focus(), 100);
     }
 
     function updateSmartExpiryDefault() {
@@ -1295,11 +1125,10 @@
       const expiryDate = document.getElementById('add-expiry').value;
       const quantity = parseInt(document.getElementById('add-quantity').value, 10);
       const isStaple = document.getElementById('add-staple').checked;
-
       if (!name) return;
 
       inventory.unshift({
-        id: 'item-' + Date.now(),
+        id: 'item-' + Date.now() + Math.random().toString(36).slice(2, 6),
         name,
         category,
         emoji: CATEGORY_META[category]?.emoji || '🛒',
@@ -1314,13 +1143,279 @@
 
       saveState();
       closeModal('manual-add-modal');
-      switchTab('inventory');
-      showToast(`Added ${name} to ${zone}!`);
+      renderAll();
+      showToast(`Added ${name} to ${zone}.`);
     }
 
     // =========================================================================
-    // BARCODE SCANNER & OPEN FOOD FACTS API
+    // SHOPPING LIST
     // =========================================================================
+    function addShoppingItemForm(e) {
+      e.preventDefault();
+      const input = document.getElementById('shopping-input');
+      const zone = document.getElementById('shopping-zone-select').value;
+      const name = input.value.trim();
+      if (!name) return;
+      input.value = '';
+      addToShoppingList(name, zone);
+    }
+
+    function addToShoppingList(name, zone = 'Fridge') {
+      const exists = shoppingList.some(i => i.name.toLowerCase() === name.toLowerCase() && !i.checked);
+      if (exists) {
+        showToast(`${name} is already on your shopping list.`);
+        return;
+      }
+      shoppingList.unshift({
+        id: 'shop-' + Date.now() + Math.random().toString(36).slice(2, 6),
+        name,
+        zone,
+        checked: false
+      });
+      saveState();
+      renderAll();
+      showToast(`Added ${name} to shopping list.`);
+    }
+
+    function toggleShoppingItem(id) {
+      const item = shoppingList.find(i => i.id === id);
+      if (!item) return;
+      item.checked = !item.checked;
+      saveState();
+      renderAll();
+    }
+
+    function deleteShoppingItem(id) {
+      shoppingList = shoppingList.filter(i => i.id !== id);
+      saveState();
+      renderAll();
+    }
+
+    function moveCheckedToInventory() {
+      const checked = shoppingList.filter(i => i.checked);
+      if (checked.length === 0) return;
+
+      checked.forEach(item => {
+        const category = item.zone === 'Freezer' ? 'Frozen' : item.zone === 'Pantry' ? 'Pantry' : 'Produce';
+        const days = item.zone === 'Freezer' ? 90 : (CATEGORY_META[category]?.defaultDays || 7);
+        inventory.unshift({
+          id: 'item-' + Date.now() + Math.random().toString(36).slice(2, 6),
+          name: item.name,
+          category,
+          emoji: CATEGORY_META[category]?.emoji || '🛒',
+          zone: item.zone,
+          quantity: 100,
+          expiryDate: addDaysFromToday(days),
+          opened: false,
+          openedShelfLifeDays: CATEGORY_META[category]?.openedDays || 5,
+          isStaple: true,
+          snoozedUntil: null
+        });
+      });
+
+      shoppingList = shoppingList.filter(i => !i.checked);
+      saveState();
+      renderAll();
+      showToast(`Moved ${checked.length} item${checked.length > 1 ? 's' : ''} to Inventory!`);
+    }
+
+    function renderShoppingList() {
+      const container = document.getElementById('shopping-list-container');
+      const restockBar = document.getElementById('restock-bar');
+      const checkedCount = shoppingList.filter(i => i.checked).length;
+
+      if (checkedCount > 0) {
+        restockBar.classList.remove('hidden');
+        document.getElementById('restock-count-label').textContent =
+          `${checkedCount} item${checkedCount > 1 ? 's' : ''} checked`;
+      } else {
+        restockBar.classList.add('hidden');
+      }
+
+      if (shoppingList.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border border-slate-200/70 p-8 text-center space-y-2">
+            <div class="text-3xl">🛒</div>
+            <p class="text-sm font-bold text-slate-800">Your shopping list is empty</p>
+            <p class="text-xs text-slate-500">Add items above or send low-stock groceries here in one tap.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = shoppingList.map(item => `
+        <div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 flex items-center justify-between gap-3">
+          <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+            <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleShoppingItem('${escapeJs(item.id)}')" class="w-5 h-5 rounded-md text-emerald-600 focus:ring-emerald-500" />
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate ${item.checked ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(item.name)}</p>
+              <p class="text-[11px] text-slate-400">${item.zone}</p>
+            </div>
+          </label>
+          <button onclick="deleteShoppingItem('${escapeJs(item.id)}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // ALERTS & BROWSER NOTIFICATIONS
+    // =========================================================================
+    function renderAlerts() {
+      updateNotificationToggleUI();
+
+      const expContainer = document.getElementById('alerts-expiring-list');
+      const lowContainer = document.getElementById('alerts-low-list');
+
+      const expiring = inventory
+        .filter(i => {
+          const snoozed = i.snoozedUntil && getDaysUntilExpiry(i.snoozedUntil) > 0;
+          return !snoozed && getDaysUntilExpiry(i.expiryDate) <= 3;
+        })
+        .sort((a, b) => getDaysUntilExpiry(a.expiryDate) - getDaysUntilExpiry(b.expiryDate));
+
+      const low = inventory.filter(i => i.quantity <= 25);
+
+      if (expiring.length === 0) {
+        expContainer.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200/70 p-5 text-center text-xs text-slate-500">All clear! Nothing expiring within 3 days.</div>`;
+      } else {
+        expContainer.innerHTML = expiring.map(item => {
+          const badge = getExpiryBadge(getDaysUntilExpiry(item.expiryDate));
+          return `
+            <div class="bg-white rounded-2xl border border-amber-200/80 p-3.5 flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-2xl shrink-0">${item.emoji || '🛒'}</span>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</p>
+                  <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.classes}">${badge.text}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="snoozeAlert('${escapeJs(item.id)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Snooze</button>
+                <button onclick="consumeItem('${escapeJs(item.id)}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Used</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (low.length === 0) {
+        lowContainer.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200/70 p-5 text-center text-xs text-slate-500">All stocked up! No low-stock items right now.</div>`;
+      } else {
+        lowContainer.innerHTML = low.map(item => `
+          <div class="bg-white rounded-2xl border border-rose-200/80 p-3.5 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-2xl shrink-0">${item.emoji || '🛒'}</span>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</p>
+                <p class="text-xs font-semibold text-rose-600">${item.quantity}% remaining • ${item.zone}</p>
+              </div>
+            </div>
+            <button onclick="addToShoppingList('${escapeJs(item.name)}', '${escapeJs(item.zone)}')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+              + Shop List
+            </button>
+          </div>
+        `).join('');
+      }
+    }
+
+    function snoozeAlert(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      item.snoozedUntil = addDaysFromToday(1);
+      saveState();
+      renderAll();
+      showToast(`Snoozed ${item.name} alert for 1 day.`);
+    }
+
+    async function toggleNotifications() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications are not supported here.');
+        return;
+      }
+      if (!settings.notificationsEnabled) {
+        const permission = await Notification.requestPermission();
+        if (permission === 'granted') {
+          settings.notificationsEnabled = true;
+          saveState();
+          updateNotificationToggleUI();
+          showToast('Notifications enabled!');
+          new Notification('FreshLog Alerts Enabled', {
+            body: 'We will remind you when groceries are expiring or running low.'
+          });
+        } else {
+          showToast('Notification permission was denied.');
+        }
+      } else {
+        settings.notificationsEnabled = false;
+        saveState();
+        updateNotificationToggleUI();
+        showToast('Notifications paused.');
+      }
+    }
+
+    function updateNotificationToggleUI() {
+      const btn = document.getElementById('notif-toggle-btn');
+      const knob = document.getElementById('notif-toggle-knob');
+      const status = document.getElementById('notif-status-text');
+      if (!btn || !knob) return;
+
+      if (settings.notificationsEnabled) {
+        btn.classList.replace('bg-slate-200', 'bg-emerald-600');
+        knob.classList.replace('translate-x-0', 'translate-x-5');
+        status.textContent = 'Alerts are active for expiring & low-stock items';
+      } else {
+        btn.classList.replace('bg-emerald-600', 'bg-slate-200');
+        knob.classList.replace('translate-x-5', 'translate-x-0');
+        status.textContent = 'Get alerted when food is expiring or low';
+      }
+    }
+
+    // =========================================================================
+    // BARCODE SCANNER, INDIVIDUAL SCAN & CONFIRMATION FLOW
+    // =========================================================================
+    function switchScanMode(mode) {
+      if (mode !== 'individual' && isBarcodeScanning) {
+        stopBarcodeScanner();
+      }
+      scanMode = mode;
+
+      document.getElementById('scan-panel-individual').classList.toggle('hidden', mode !== 'individual');
+      document.getElementById('scan-panel-fridge').classList.toggle('hidden', mode !== 'fridge');
+
+      const indBtn = document.getElementById('scan-mode-individual-btn');
+      const friBtn = document.getElementById('scan-mode-fridge-btn');
+      if (mode === 'individual') {
+        indBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm';
+        friBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+      } else {
+        friBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm';
+        indBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+      }
+      lucide.createIcons();
+    }
+
+    function playConfirmBeep() {
+      try {
+        if (navigator.vibrate) navigator.vibrate(100);
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.17);
+      } catch (e) {}
+    }
+
     async function toggleBarcodeScanner() {
       if (isBarcodeScanning) {
         await stopBarcodeScanner();
@@ -1334,19 +1429,32 @@
       const btn = document.getElementById('toggle-barcode-btn');
       const status = document.getElementById('barcode-status');
 
+      document.getElementById('individual-confirmed-banner').classList.add('hidden');
       wrapper.classList.remove('hidden');
       btn.textContent = 'Stop Camera';
       status.classList.add('hidden');
 
       try {
-        html5QrCode = new Html5Qrcode('barcode-reader');
+        const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+          ? [
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.CODE_128,
+              Html5QrcodeSupportedFormats.QR_CODE
+            ]
+          : undefined;
+
+        html5QrCode = new Html5Qrcode('barcode-reader', formats ? { formatsToSupport: formats, verbose: false } : false);
         isBarcodeScanning = true;
         await html5QrCode.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 240, height: 140 } },
+          { fps: 10, qrbox: { width: 260, height: 120 }, aspectRatio: 1.5 },
           async (decodedText) => {
+            playConfirmBeep();
             await stopBarcodeScanner();
-            await lookupBarcode(decodedText);
+            await lookupBarcode(decodedText, 'Live Barcode Camera');
           },
           () => {}
         );
@@ -1354,7 +1462,7 @@
         isBarcodeScanning = false;
         wrapper.classList.add('hidden');
         btn.textContent = 'Start Camera';
-        status.textContent = 'Camera unavailable in this browser/frame. Use manual barcode entry below.';
+        status.textContent = 'Live camera blocked or unavailable. Use "Snap Photo of Item / Barcode" or manual lookup below.';
         status.classList.remove('hidden');
       }
     }
@@ -1373,23 +1481,132 @@
       btn.textContent = 'Start Camera';
     }
 
-    async function lookupManualBarcode() {
-      const code = document.getElementById('manual-barcode-input').value.trim();
-      if (!code) return;
-      await lookupBarcode(code);
+    async function handleIndividualPhoto(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      event.target.value = '';
+
+      if (isBarcodeScanning) await stopBarcodeScanner();
+      document.getElementById('individual-confirmed-banner').classList.add('hidden');
+
+      const loadingEl = document.getElementById('individual-scan-loading');
+      const loadingText = document.getElementById('individual-loading-text');
+      loadingEl.classList.remove('hidden');
+      loadingText.textContent = 'Scanning photo for barcode...';
+
+      // Step 1: Try decoding barcode directly from the photo
+      try {
+        const fileScanner = new Html5Qrcode('barcode-file-reader');
+        const decodedBarcode = await fileScanner.scanFile(file, false);
+        try { fileScanner.clear(); } catch (e) {}
+        if (decodedBarcode) {
+          playConfirmBeep();
+          loadingEl.classList.add('hidden');
+          await lookupBarcode(decodedBarcode, 'Photo Barcode');
+          return;
+        }
+      } catch (e) {
+        // No barcode in photo; fall through to AI identification
+      }
+
+      // Step 2: Identify single item with Gemini AI if API key is available
+      if (getActiveApiKey()) {
+        loadingText.textContent = 'Identifying item with Gemini AI...';
+        try {
+          const base64Data = await fileToBase64(file);
+          const mimeType = file.type || 'image/jpeg';
+          const payload = {
+            contents: [{
+              role: 'user',
+              parts: [
+                {
+                  text: `Identify the single primary grocery or food item in this photo. Return JSON with:
+- name (concise product name)
+- category (one of: "Produce", "Dairy & Eggs", "Meat & Poultry", "Pantry", "Beverages", "Frozen", "Leftovers")
+- emoji (single food emoji)
+- zone (one of: "Fridge", "Freezer", "Pantry")
+- shelfLifeDays (realistic integer days until expiration)`
+                },
+                { inlineData: { mimeType, data: base64Data } }
+              ]
+            }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  name: { type: 'STRING' },
+                  category: { type: 'STRING' },
+                  emoji: { type: 'STRING' },
+                  zone: { type: 'STRING' },
+                  shelfLifeDays: { type: 'INTEGER' }
+                },
+                required: ['name', 'category', 'emoji', 'zone', 'shelfLifeDays']
+              }
+            }
+          };
+
+          const result = await callGeminiAPI(payload);
+          const parsed = JSON.parse(result?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+          if (parsed.name) {
+            playConfirmBeep();
+            loadingEl.classList.add('hidden');
+            showIndividualConfirmCard({
+              name: parsed.name,
+              category: CATEGORY_META[parsed.category] ? parsed.category : 'Produce',
+              emoji: parsed.emoji || '🛒',
+              zone: ['Fridge', 'Freezer', 'Pantry'].includes(parsed.zone) ? parsed.zone : 'Fridge',
+              expiryDate: addDaysFromToday(Math.max(1, parsed.shelfLifeDays || 7)),
+              barcode: '',
+              source: 'Identified via Photo AI'
+            });
+            return;
+          }
+        } catch (err) {
+          // Fall through to manual confirm card
+        }
+      }
+
+      // Step 3: Fallback — open confirm card so user can type name & confirm
+      loadingEl.classList.add('hidden');
+      playConfirmBeep();
+      showIndividualConfirmCard({
+        name: '',
+        category: 'Produce',
+        emoji: '🛒',
+        zone: 'Fridge',
+        expiryDate: addDaysFromToday(7),
+        barcode: '',
+        source: getActiveApiKey() ? 'Photo captured — enter item name' : 'Photo captured — add Gemini key in Settings for auto-ID'
+      });
     }
 
-    async function lookupBarcode(barcode) {
+    async function lookupManualBarcode() {
+      const input = document.getElementById('manual-barcode-input');
+      const code = input.value.trim();
+      if (!code) return;
+      input.value = '';
+      playConfirmBeep();
+      await lookupBarcode(code, 'Manual Barcode');
+    }
+
+    async function lookupBarcode(barcode, sourceLabel = 'Barcode') {
+      const loadingEl = document.getElementById('individual-scan-loading');
+      const loadingText = document.getElementById('individual-loading-text');
       const status = document.getElementById('barcode-status');
-      status.textContent = `Looking up barcode ${barcode}...`;
-      status.classList.remove('hidden');
+
+      document.getElementById('individual-confirmed-banner').classList.add('hidden');
+      status.classList.add('hidden');
+      loadingEl.classList.remove('hidden');
+      loadingText.textContent = `Looking up barcode ${barcode}...`;
 
       try {
         const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(barcode)}.json`);
         const data = await res.json();
+        loadingEl.classList.add('hidden');
 
         if (data.status === 1 && data.product) {
-          const name = data.product.product_name || data.product.brands || `Product ${barcode}`;
+          const name = data.product.product_name || data.product.brands || '';
           const cats = (data.product.categories || '').toLowerCase();
           let category = 'Pantry';
           let zone = 'Pantry';
@@ -1406,16 +1623,163 @@
             category = 'Produce'; zone = 'Fridge';
           }
 
-          status.classList.add('hidden');
-          openManualAddModal({ name, category, zone });
+          const days = zone === 'Freezer' ? 90 : (CATEGORY_META[category]?.defaultDays || 14);
+          showIndividualConfirmCard({
+            name,
+            category,
+            emoji: CATEGORY_META[category]?.emoji || '🛒',
+            zone,
+            expiryDate: addDaysFromToday(days),
+            barcode,
+            source: `Matched via ${sourceLabel}`
+          });
         } else {
-          status.textContent = `Barcode ${barcode} not found. You can add it manually.`;
-          openManualAddModal({ name: '' });
+          showIndividualConfirmCard({
+            name: '',
+            category: 'Pantry',
+            emoji: '🛒',
+            zone: 'Pantry',
+            expiryDate: addDaysFromToday(30),
+            barcode,
+            source: 'Barcode scanned — enter product name to confirm'
+          });
         }
       } catch (err) {
-        status.textContent = 'Network error looking up barcode. Opening manual add.';
-        openManualAddModal({ name: '' });
+        loadingEl.classList.add('hidden');
+        showIndividualConfirmCard({
+          name: '',
+          category: 'Pantry',
+          emoji: '🛒',
+          zone: 'Pantry',
+          expiryDate: addDaysFromToday(30),
+          barcode,
+          source: 'Offline lookup — enter product name to confirm'
+        });
       }
+    }
+
+    function showIndividualConfirmCard(item) {
+      pendingIndividualItem = item;
+      const card = document.getElementById('individual-confirm-card');
+      document.getElementById('confirm-source-label').textContent = item.source || 'Item Scanned';
+
+      const pill = document.getElementById('confirm-barcode-pill');
+      if (item.barcode) {
+        pill.textContent = `#${item.barcode}`;
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+
+      document.getElementById('confirm-name').value = item.name || '';
+      document.getElementById('confirm-category').value = item.category || 'Produce';
+      document.getElementById('confirm-zone').value = item.zone || 'Fridge';
+      document.getElementById('confirm-expiry').value = item.expiryDate || addDaysFromToday(7);
+      document.getElementById('confirm-quantity').value = '100';
+
+      card.classList.remove('hidden');
+      lucide.createIcons();
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!item.name) {
+        setTimeout(() => document.getElementById('confirm-name').focus(), 200);
+      }
+    }
+
+    function updateConfirmSmartExpiry() {
+      const cat = document.getElementById('confirm-category').value;
+      const zone = document.getElementById('confirm-zone').value;
+      let days = CATEGORY_META[cat]?.defaultDays || 7;
+      if (zone === 'Freezer') days = Math.max(days, 90);
+      document.getElementById('confirm-expiry').value = addDaysFromToday(days);
+    }
+
+    function confirmIndividualItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('confirm-name').value.trim();
+      const category = document.getElementById('confirm-category').value;
+      const zone = document.getElementById('confirm-zone').value;
+      const expiryDate = document.getElementById('confirm-expiry').value;
+      const quantity = parseInt(document.getElementById('confirm-quantity').value, 10);
+      if (!name) return;
+
+      const emoji = pendingIndividualItem?.emoji || CATEGORY_META[category]?.emoji || '🛒';
+      const newItem = {
+        id: 'item-' + Date.now() + Math.random().toString(36).slice(2, 6),
+        name,
+        category,
+        emoji,
+        zone,
+        quantity,
+        expiryDate,
+        opened: false,
+        openedShelfLifeDays: CATEGORY_META[category]?.openedDays || 5,
+        isStaple: true,
+        snoozedUntil: null
+      };
+
+      inventory.unshift(newItem);
+      saveState();
+
+      // Add to visible "Confirmed Items (This Session)" log
+      const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      sessionConfirmedItems.unshift({
+        name,
+        emoji,
+        zone,
+        expiryDate,
+        timeStr
+      });
+
+      // Hide confirm card & show green Confirmed banner
+      document.getElementById('individual-confirm-card').classList.add('hidden');
+      pendingIndividualItem = null;
+
+      const banner = document.getElementById('individual-confirmed-banner');
+      document.getElementById('confirmed-banner-title').textContent = `✓ Confirmed! Added ${name} to ${zone}`;
+      document.getElementById('confirmed-banner-sub').textContent = `Expires ${expiryDate} • Saved to Inventory`;
+      banner.classList.remove('hidden');
+
+      renderAll();
+      renderSessionConfirmedList();
+      showToast(`✓ Confirmed! Added ${name} to ${zone}`);
+    }
+
+    function cancelIndividualConfirm() {
+      document.getElementById('individual-confirm-card').classList.add('hidden');
+      pendingIndividualItem = null;
+    }
+
+    function scanNextItem() {
+      document.getElementById('individual-confirmed-banner').classList.add('hidden');
+      startBarcodeScanner();
+    }
+
+    function renderSessionConfirmedList() {
+      const section = document.getElementById('session-confirmed-section');
+      const list = document.getElementById('session-confirmed-list');
+      const countEl = document.getElementById('session-confirmed-count');
+
+      if (sessionConfirmedItems.length === 0) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      section.classList.remove('hidden');
+      countEl.textContent = sessionConfirmedItems.length;
+      list.innerHTML = sessionConfirmedItems.map(item => `
+        <div class="bg-white rounded-2xl border border-emerald-200/80 p-3.5 flex items-center justify-between gap-3 shadow-xs">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-xl shrink-0">${item.emoji}</span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</p>
+              <p class="text-[11px] text-slate-500">${item.zone} • Exp ${item.expiryDate} • ${item.timeStr}</p>
+            </div>
+          </div>
+          <span class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+            ✓ Confirmed
+          </span>
+        </div>
+      `).join('');
     }
 
     // =========================================================================
