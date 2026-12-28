@@ -329,6 +329,17 @@
             <p id="individual-loading-text" class="text-xs font-semibold text-sky-900">Looking up item...</p>
           </div>
 
+          <!-- Individual Scan Error Banner -->
+          <div id="individual-scan-error" class="hidden p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+              <p id="individual-error-text" class="text-xs font-medium text-amber-900 break-words"></p>
+            </div>
+            <button onclick="openSettingsModal()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold active:scale-95 transition">
+              Settings
+            </button>
+          </div>
+
           <!-- Manual Barcode Lookup -->
           <div class="pt-3 border-t border-slate-100">
             <label class="text-xs font-semibold text-slate-500 block mb-1.5">Manual Barcode Lookup (e.g., 737628064502)</label>
@@ -389,13 +400,13 @@
             </div>
           </div>
 
-          <!-- Missing API Key Inline Prompt -->
+          <!-- Missing API Key / Error Inline Prompt -->
           <div id="ai-scan-key-prompt" class="hidden mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
               <i data-lucide="key-round" class="w-5 h-5 text-amber-600 shrink-0"></i>
               <div class="min-w-0">
-                <p class="text-xs font-bold text-amber-900">Gemini API Key Required</p>
-                <p class="text-[11px] text-amber-700">Add your free Google AI Studio key in Settings to scan photos.</p>
+                <p id="ai-scan-error-title" class="text-xs font-bold text-amber-900">Gemini API Key Required</p>
+                <p id="ai-scan-error-detail" class="text-[11px] text-amber-700 break-words">Add your free Google AI Studio key in Settings to scan photos.</p>
               </div>
             </div>
             <button onclick="openSettingsModal()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold active:scale-95 transition">
@@ -672,10 +683,15 @@
             <button onclick="saveApiKeySetting()" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm shadow-emerald-600/20 active:scale-95 transition">
               Save Key
             </button>
-            <button onclick="clearApiKeySetting()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-semibold active:scale-95 transition">
-              Clear Key
+            <button onclick="testApiKeySetting()" id="test-key-btn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold active:scale-95 transition">
+              Test Key
+            </button>
+            <button onclick="clearApiKeySetting()" class="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-semibold active:scale-95 transition">
+              Clear
             </button>
           </div>
+
+          <p id="api-key-test-result" class="hidden text-xs font-semibold px-3 py-2 rounded-xl"></p>
 
           <div>
             <label for="settings-model" class="text-xs font-semibold text-slate-600 block mb-1">AI Model</label>
@@ -684,9 +700,9 @@
               onchange="saveModelSetting()"
               class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Default)</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-              <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview (Recommended)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
             </select>
           </div>
 
@@ -736,8 +752,8 @@
     const STORAGE_KEY_API = 'freshlog_gemini_api_key';
     const STORAGE_KEY_MODEL = 'freshlog_gemini_model';
     const GEMINI_API_KEY = ""; // Runtime-provided in Canvas; users enter their own key in Settings when self-hosting
-    const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-
+    const DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview";
+    const SUPPORTED_MODELS = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
     const CATEGORY_META = {
       'Produce': { emoji: '🥬', defaultDays: 6, openedDays: 4 },
       'Dairy & Eggs': { emoji: '🥛', defaultDays: 12, openedDays: 6 },
@@ -1444,13 +1460,21 @@
               Html5QrcodeSupportedFormats.CODE_128,
               Html5QrcodeSupportedFormats.QR_CODE
             ]
-          : undefined;
-
-        html5QrCode = new Html5Qrcode('barcode-reader', formats ? { formatsToSupport: formats, verbose: false } : false);
+          : null;
+        html5QrCode = new Html5Qrcode('barcode-reader', formats
+          ? { formatsToSupport: formats, experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }
+          : { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }
+        );
         isBarcodeScanning = true;
         await html5QrCode.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 260, height: 120 }, aspectRatio: 1.5 },
+          {
+            fps: 10,
+            qrbox: (viewfinderWidth, viewfinderHeight) => ({
+              width: Math.min(280, Math.max(180, Math.floor(viewfinderWidth * 0.85))),
+              height: Math.min(140, Math.max(90, Math.floor(viewfinderHeight * 0.45)))
+            })
+          },
           async (decodedText) => {
             playConfirmBeep();
             await stopBarcodeScanner();
@@ -1488,6 +1512,8 @@
 
       if (isBarcodeScanning) await stopBarcodeScanner();
       document.getElementById('individual-confirmed-banner').classList.add('hidden');
+      const errorBox = document.getElementById('individual-scan-error');
+      errorBox.classList.add('hidden');
 
       const loadingEl = document.getElementById('individual-scan-loading');
       const loadingText = document.getElementById('individual-loading-text');
@@ -1495,76 +1521,82 @@
       loadingText.textContent = 'Scanning photo for barcode...';
 
       // Step 1: Try decoding barcode directly from the photo
+      let foundBarcode = null;
       try {
         const fileScanner = new Html5Qrcode('barcode-file-reader');
-        const decodedBarcode = await fileScanner.scanFile(file, false);
+        foundBarcode = await fileScanner.scanFile(file, false);
         try { fileScanner.clear(); } catch (e) {}
-        if (decodedBarcode) {
-          playConfirmBeep();
-          loadingEl.classList.add('hidden');
-          await lookupBarcode(decodedBarcode, 'Photo Barcode');
-          return;
-        }
       } catch (e) {
-        // No barcode in photo; fall through to AI identification
+        // No barcode found in photo; continue to AI identification
       }
 
-      // Step 2: Identify single item with Gemini AI if API key is available
-      if (getActiveApiKey()) {
-        loadingText.textContent = 'Identifying item with Gemini AI...';
-        try {
-          const base64Data = await fileToBase64(file);
-          const mimeType = file.type || 'image/jpeg';
-          const payload = {
-            contents: [{
-              role: 'user',
-              parts: [
-                {
-                  text: `Identify the single primary grocery or food item in this photo. Return JSON with:
+      if (foundBarcode) {
+        loadingText.textContent = `Found barcode #${foundBarcode} — looking up...`;
+        const matched = await fetchBarcodeProduct(foundBarcode);
+        if (matched) {
+          playConfirmBeep();
+          loadingEl.classList.add('hidden');
+          showIndividualConfirmCard({ ...matched, barcode: foundBarcode, source: 'Matched via Photo Barcode' });
+          return;
+        }
+        // Barcode wasn't in Open Food Facts — fall through to Gemini AI to read the label!
+      }
+
+      // Step 2: Identify single item with Gemini AI Vision (compress first for fast mobile upload)
+      loadingText.textContent = 'Identifying item with Gemini AI...';
+      try {
+        const { base64Data, mimeType } = await compressImageToBase64(file, 1024, 0.78);
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              {
+                text: `Identify the single primary grocery or food item in this photo (read any product label or brand name if visible). Return JSON with:
 - name (concise product name)
 - category (one of: "Produce", "Dairy & Eggs", "Meat & Poultry", "Pantry", "Beverages", "Frozen", "Leftovers")
 - emoji (single food emoji)
 - zone (one of: "Fridge", "Freezer", "Pantry")
 - shelfLifeDays (realistic integer days until expiration)`
-                },
-                { inlineData: { mimeType, data: base64Data } }
-              ]
-            }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  name: { type: 'STRING' },
-                  category: { type: 'STRING' },
-                  emoji: { type: 'STRING' },
-                  zone: { type: 'STRING' },
-                  shelfLifeDays: { type: 'INTEGER' }
-                },
-                required: ['name', 'category', 'emoji', 'zone', 'shelfLifeDays']
-              }
+              },
+              { inlineData: { mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                name: { type: 'STRING' },
+                category: { type: 'STRING' },
+                emoji: { type: 'STRING' },
+                zone: { type: 'STRING' },
+                shelfLifeDays: { type: 'INTEGER' }
+              },
+              required: ['name', 'category', 'emoji', 'zone', 'shelfLifeDays']
             }
-          };
-
-          const result = await callGeminiAPI(payload);
-          const parsed = JSON.parse(result?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-          if (parsed.name) {
-            playConfirmBeep();
-            loadingEl.classList.add('hidden');
-            showIndividualConfirmCard({
-              name: parsed.name,
-              category: CATEGORY_META[parsed.category] ? parsed.category : 'Produce',
-              emoji: parsed.emoji || '🛒',
-              zone: ['Fridge', 'Freezer', 'Pantry'].includes(parsed.zone) ? parsed.zone : 'Fridge',
-              expiryDate: addDaysFromToday(Math.max(1, parsed.shelfLifeDays || 7)),
-              barcode: '',
-              source: 'Identified via Photo AI'
-            });
-            return;
           }
-        } catch (err) {
-          // Fall through to manual confirm card
+        };
+
+        const result = await callGeminiAPI(payload);
+        const parsed = JSON.parse(result?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+        if (parsed.name) {
+          playConfirmBeep();
+          loadingEl.classList.add('hidden');
+          showIndividualConfirmCard({
+            name: parsed.name,
+            category: CATEGORY_META[parsed.category] ? parsed.category : 'Produce',
+            emoji: parsed.emoji || '🛒',
+            zone: ['Fridge', 'Freezer', 'Pantry'].includes(parsed.zone) ? parsed.zone : 'Fridge',
+            expiryDate: addDaysFromToday(Math.max(1, parsed.shelfLifeDays || 7)),
+            barcode: foundBarcode || '',
+            source: 'Identified via Photo AI'
+          });
+          return;
         }
+      } catch (err) {
+        document.getElementById('individual-error-text').textContent = formatGeminiError(err);
+        errorBox.classList.remove('hidden');
+        lucide.createIcons();
       }
 
       // Step 3: Fallback — open confirm card so user can type name & confirm
@@ -1576,8 +1608,8 @@
         emoji: '🛒',
         zone: 'Fridge',
         expiryDate: addDaysFromToday(7),
-        barcode: '',
-        source: getActiveApiKey() ? 'Photo captured — enter item name' : 'Photo captured — add Gemini key in Settings for auto-ID'
+        barcode: foundBarcode || '',
+        source: foundBarcode ? 'Barcode scanned — enter product name' : 'Photo captured — enter item name'
       });
     }
 
@@ -1590,62 +1622,68 @@
       await lookupBarcode(code, 'Manual Barcode');
     }
 
+    async function fetchBarcodeProduct(barcode) {
+      const candidates = [barcode];
+      if (/^\d{12}$/.test(barcode)) candidates.push('0' + barcode);
+      if (/^0\d{12}$/.test(barcode)) candidates.push(barcode.slice(1));
+
+      for (const code of candidates) {
+        try {
+          const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(code)}.json`);
+          const data = await res.json();
+          if (data.status === 1 && data.product && (data.product.product_name || data.product.brands)) {
+            const name = data.product.product_name || data.product.brands;
+            const cats = (data.product.categories || '').toLowerCase();
+            let category = 'Pantry';
+            let zone = 'Pantry';
+
+            if (cats.includes('dairy') || cats.includes('milk') || cats.includes('egg') || cats.includes('cheese')) {
+              category = 'Dairy & Eggs'; zone = 'Fridge';
+            } else if (cats.includes('beverage') || cats.includes('drink') || cats.includes('juice')) {
+              category = 'Beverages'; zone = 'Fridge';
+            } else if (cats.includes('frozen')) {
+              category = 'Frozen'; zone = 'Freezer';
+            } else if (cats.includes('meat') || cats.includes('poultry')) {
+              category = 'Meat & Poultry'; zone = 'Fridge';
+            } else if (cats.includes('vegetable') || cats.includes('fruit')) {
+              category = 'Produce'; zone = 'Fridge';
+            }
+
+            const days = zone === 'Freezer' ? 90 : (CATEGORY_META[category]?.defaultDays || 14);
+            return {
+              name,
+              category,
+              emoji: CATEGORY_META[category]?.emoji || '🛒',
+              zone,
+              expiryDate: addDaysFromToday(days)
+            };
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
     async function lookupBarcode(barcode, sourceLabel = 'Barcode') {
       const loadingEl = document.getElementById('individual-scan-loading');
       const loadingText = document.getElementById('individual-loading-text');
       const status = document.getElementById('barcode-status');
 
       document.getElementById('individual-confirmed-banner').classList.add('hidden');
+      document.getElementById('individual-scan-error').classList.add('hidden');
       status.classList.add('hidden');
       loadingEl.classList.remove('hidden');
       loadingText.textContent = `Looking up barcode ${barcode}...`;
 
-      try {
-        const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(barcode)}.json`);
-        const data = await res.json();
-        loadingEl.classList.add('hidden');
+      const matched = await fetchBarcodeProduct(barcode);
+      loadingEl.classList.add('hidden');
 
-        if (data.status === 1 && data.product) {
-          const name = data.product.product_name || data.product.brands || '';
-          const cats = (data.product.categories || '').toLowerCase();
-          let category = 'Pantry';
-          let zone = 'Pantry';
-
-          if (cats.includes('dairy') || cats.includes('milk') || cats.includes('egg') || cats.includes('cheese')) {
-            category = 'Dairy & Eggs'; zone = 'Fridge';
-          } else if (cats.includes('beverage') || cats.includes('drink') || cats.includes('juice')) {
-            category = 'Beverages'; zone = 'Fridge';
-          } else if (cats.includes('frozen')) {
-            category = 'Frozen'; zone = 'Freezer';
-          } else if (cats.includes('meat') || cats.includes('poultry')) {
-            category = 'Meat & Poultry'; zone = 'Fridge';
-          } else if (cats.includes('vegetable') || cats.includes('fruit')) {
-            category = 'Produce'; zone = 'Fridge';
-          }
-
-          const days = zone === 'Freezer' ? 90 : (CATEGORY_META[category]?.defaultDays || 14);
-          showIndividualConfirmCard({
-            name,
-            category,
-            emoji: CATEGORY_META[category]?.emoji || '🛒',
-            zone,
-            expiryDate: addDaysFromToday(days),
-            barcode,
-            source: `Matched via ${sourceLabel}`
-          });
-        } else {
-          showIndividualConfirmCard({
-            name: '',
-            category: 'Pantry',
-            emoji: '🛒',
-            zone: 'Pantry',
-            expiryDate: addDaysFromToday(30),
-            barcode,
-            source: 'Barcode scanned — enter product name to confirm'
-          });
-        }
-      } catch (err) {
-        loadingEl.classList.add('hidden');
+      if (matched) {
+        showIndividualConfirmCard({
+          ...matched,
+          barcode,
+          source: `Matched via ${sourceLabel}`
+        });
+      } else {
         showIndividualConfirmCard({
           name: '',
           category: 'Pantry',
@@ -1653,7 +1691,7 @@
           zone: 'Pantry',
           expiryDate: addDaysFromToday(30),
           barcode,
-          source: 'Offline lookup — enter product name to confirm'
+          source: 'Barcode not in database — enter name or snap photo of front label'
         });
       }
     }
@@ -1796,12 +1834,24 @@
     function getActiveModel() {
       try {
         const stored = localStorage.getItem(STORAGE_KEY_MODEL);
-        if (stored && stored.trim()) return stored.trim();
+        if (stored && SUPPORTED_MODELS.includes(stored.trim())) return stored.trim();
       } catch (e) {}
       return DEFAULT_GEMINI_MODEL;
     }
 
-    async function callGeminiAPI(payload, maxRetries = 3) {
+    function formatGeminiError(err) {
+      const msg = err?.message || '';
+      if (msg.includes('API key not valid') || msg.includes('API_KEY_INVALID') || err?.status === 401 || err?.status === 403) {
+        return 'Invalid Gemini API key. Make sure your key from aistudio.google.com starts with "AIza" and is saved in Settings.';
+      }
+      if (err?.status === 429 || msg.toLowerCase().includes('quota')) {
+        return 'Gemini free-tier rate limit reached. Wait a moment and try again.';
+      }
+      if (msg) return `AI Error: ${msg}`;
+      return 'Could not connect to Gemini AI. Check your API key in Settings.';
+    }
+
+    async function callGeminiAPI(payload, maxRetries = 2) {
       const apiKey = getActiveApiKey();
       const model = getActiveModel();
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -1818,9 +1868,17 @@
           if (res.ok) {
             return await res.json();
           }
-          if (res.status === 400 || res.status === 401 || res.status === 403) {
-            const err = new Error(`API auth error: ${res.status}`);
-            err.isAuthError = true;
+
+          let apiMsg = '';
+          try {
+            const errJson = await res.json();
+            apiMsg = errJson?.error?.message || '';
+          } catch (e) {}
+
+          if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+            const err = new Error(apiMsg || `HTTP ${res.status}`);
+            err.status = res.status;
+            err.isAuthError = (res.status === 401 || res.status === 403 || apiMsg.includes('API key'));
             throw err;
           }
           if (res.status === 429 || res.status >= 500) {
@@ -1830,13 +1888,54 @@
               continue;
             }
           }
-          throw new Error(`API error: ${res.status}`);
+          const err = new Error(apiMsg || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
         } catch (err) {
-          if (err.isAuthError || attempt === maxRetries) throw err;
+          if (err.status && err.status < 500 && err.status !== 429) throw err;
+          if (attempt === maxRetries) throw err;
           await new Promise(r => setTimeout(r, delay));
           delay *= 2;
         }
       }
+    }
+
+    // Resize & compress large mobile camera photos to fast ~150KB JPEG for Gemini Vision
+    function compressImageToBase64(file, maxDim = 1024, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => {
+            // Fallback to raw file if browser cannot decode into canvas
+            const dataUrl = reader.result;
+            resolve({ base64Data: dataUrl.split(',')[1], mimeType: file.type || 'image/jpeg' });
+          };
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL('image/jpeg', quality);
+            resolve({ base64Data: compressed.split(',')[1], mimeType: 'image/jpeg' });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
     // =========================================================================
@@ -1853,8 +1952,7 @@
       loadingEl.classList.remove('hidden');
 
       try {
-        const base64Data = await fileToBase64(file);
-        const mimeType = file.type || 'image/jpeg';
+        const { base64Data, mimeType } = await compressImageToBase64(file, 1024, 0.78);
 
         const payload = {
           contents: [{
@@ -1916,12 +2014,10 @@ Identify all visible food items. For each item, infer:
 
         openAIReviewModal();
       } catch (err) {
-        if (err.isAuthError || !getActiveApiKey()) {
-          keyPromptEl.classList.remove('hidden');
-          lucide.createIcons();
-        } else {
-          showToast('Could not analyze photo. Please try again.');
-        }
+        document.getElementById('ai-scan-error-title').textContent = err.isAuthError ? 'Gemini API Key Issue' : 'AI Scan Failed';
+        document.getElementById('ai-scan-error-detail').textContent = formatGeminiError(err);
+        keyPromptEl.classList.remove('hidden');
+        lucide.createIcons();
       } finally {
         loadingEl.classList.add('hidden');
       }
@@ -2097,17 +2193,48 @@ Keep each recipe concise and realistic for a weeknight.`
       }
 
       modelSelect.value = getActiveModel();
+      const testRes = document.getElementById('api-key-test-result');
+      if (testRes) testRes.classList.add('hidden');
     }
 
     function toggleApiKeyVisibility() {
-      const input = document.getElementById('settings-api-key');
+      const keyInput = document.getElementById('settings-api-key');
       const btn = document.getElementById('toggle-key-visibility-btn');
-      if (input.type === 'password') {
-        input.type = 'text';
+      if (keyInput.type === 'password') {
+        keyInput.type = 'text';
         btn.textContent = 'Hide';
       } else {
-        input.type = 'password';
+        keyInput.type = 'password';
         btn.textContent = 'Show';
+      }
+    }
+
+    async function testApiKeySetting() {
+      const btn = document.getElementById('test-key-btn');
+      const resEl = document.getElementById('api-key-test-result');
+      const inputVal = document.getElementById('settings-api-key').value.trim();
+
+      if (inputVal) {
+        try { localStorage.setItem(STORAGE_KEY_API, inputVal); } catch (e) {}
+        updateSettingsModalUI();
+      }
+
+      btn.textContent = 'Testing...';
+      btn.disabled = true;
+      resEl.classList.add('hidden');
+
+      try {
+        await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }]
+        }, 0);
+        resEl.textContent = `✓ Connected! ${getActiveModel()} is working.`;
+        resEl.className = 'text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-100 text-emerald-800';
+      } catch (err) {
+        resEl.textContent = formatGeminiError(err);
+        resEl.className = 'text-xs font-semibold px-3 py-2 rounded-xl bg-rose-100 text-rose-800 break-words';
+      } finally {
+        btn.textContent = 'Test Key';
+        btn.disabled = false;
       }
     }
 
